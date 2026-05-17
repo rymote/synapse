@@ -1,0 +1,17 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+TestResults/
+artifacts/
+*.nupkg
+*.snupkg
+
+# Local agent / IDE configuration
+.claude/
+CLAUDE.md
+
+# Authoring-only documents (specs, plans) — not part of the shipped library
+docs/superpowers/

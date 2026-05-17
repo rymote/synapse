@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Rymote.Synapse.Abstractions</PackageId>
+    <Description>Public contracts and abstractions for Rymote.Synapse.</Description>
+    <RootNamespace>Rymote.Synapse</RootNamespace>
+    <NoWarn>$(NoWarn);CA1711</NoWarn>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rymote.Synapse.Core" />
+    <InternalsVisibleTo Include="Rymote.Synapse.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>
