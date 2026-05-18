@@ -72,7 +72,17 @@ public sealed partial class HandlerInvoker(ILogger<HandlerInvoker> logger)
                             DeadLetterDestination? destination = ResolveDeadLetterDestination(failurePolicy);
                             if (destination is not null)
                             {
-                                await deadLetterSink(destination, envelope!, context, cancellationToken);
+                                IEventContext deadLetterContext = context is PublishContext publishContext
+                                    ? new PublishContext
+                                    {
+                                        TypeName = publishContext.TypeName,
+                                        MessageId = publishContext.MessageId,
+                                        Attempt = attempt,
+                                        Headers = publishContext.Headers,
+                                        SourceNode = publishContext.SourceNode
+                                    }
+                                    : context;
+                                await deadLetterSink(destination, envelope!, deadLetterContext, cancellationToken);
                                 SynapseDiagnostics.DeadLetterCount.Add(1);
                             }
                             else

@@ -27,27 +27,11 @@ jobs:
       - name: Restore & Build
         run: |
           dotnet restore
-          dotnet build --configuration Release --no-restore
+          dotnet build --configuration Release --no-restore /p:Version=${{ env.VERSION }}
 
-      - name: Pack Rymote.Synapse.Abstractions
+      - name: Pack all packable projects
         run: |
-          dotnet pack Rymote.Synapse.Abstractions/Rymote.Synapse.Abstractions.csproj \
-            --configuration Release \
-            --no-build \
-            --output ./artifacts \
-            /p:Version=${{ env.VERSION }}
-
-      - name: Pack Rymote.Synapse.Core
-        run: |
-          dotnet pack Rymote.Synapse.Core/Rymote.Synapse.Core.csproj \
-            --configuration Release \
-            --no-build \
-            --output ./artifacts \
-            /p:Version=${{ env.VERSION }}
-
-      - name: Pack Rymote.Synapse.Serialization.MessagePack
-        run: |
-          dotnet pack Rymote.Synapse.Serialization.MessagePack/Rymote.Synapse.Serialization.MessagePack.csproj \
+          dotnet pack Rymote.Synapse.sln \
             --configuration Release \
             --no-build \
             --output ./artifacts \

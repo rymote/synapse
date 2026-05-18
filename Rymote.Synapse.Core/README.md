@@ -32,3 +32,34 @@ await bus.PublishAsync(new OrderPlaced(orderId: Guid.NewGuid(), amount: 19.99m))
 ```
 
 See [the spec](https://github.com/rymote/synapse/blob/main/docs/superpowers/specs/2026-05-17-rymote-synapse-design.md) for the full architecture.
+
+## AtLeastOnce dispatch
+
+`AtLeastOnce` requires a persistence provider — install `Rymote.Synapse.Persistence.Memory` (ephemeral) or `Rymote.Synapse.Persistence.File` (durable, forthcoming):
+
+```csharp
+services.AddSynapse()
+    .UseMessagePackSerialization()
+    .UseMemoryPersistence()
+    .ConfigureMessageType<PaymentCaptured>(typeOptions =>
+        typeOptions.Dispatch = new DispatchPolicy.AtLeastOnce(
+            MaxAttempts: 5,
+            Backoff: BackoffPolicy.Exponential(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1)),
+            DeadLetter: new DeadLetterDestination.Channel("payments.dlq")));
+```
+
+Failed messages are dead-lettered as typed `DeadLetterEnvelope<TPayload>` events on the same bus:
+
+```csharp
+bus.Subscribe<DeadLetterEnvelope<PaymentCaptured>>((envelope, context, ct) =>
+{
+    logger.LogWarning(
+        "Payment {Id} dead-lettered after {Attempts} attempts: {Error}",
+        envelope.Payload.Original.Payload.PaymentId,
+        envelope.Payload.Attempts,
+        envelope.Payload.LastExceptionMessage);
+    return Task.CompletedTask;
+});
+```
+
+DLQ subscriptions default to `FireAndForget` dispatch to prevent recursive dead-lettering.

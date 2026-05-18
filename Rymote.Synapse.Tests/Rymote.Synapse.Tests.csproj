@@ -11,7 +11,17 @@
   <ItemGroup>
     <ProjectReference Include="..\Rymote.Synapse.Abstractions\Rymote.Synapse.Abstractions.csproj" />
     <ProjectReference Include="..\Rymote.Synapse.Core\Rymote.Synapse.Core.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Diagnostics\Rymote.Synapse.Diagnostics.csproj" />
     <ProjectReference Include="..\Rymote.Synapse.Serialization.MessagePack\Rymote.Synapse.Serialization.MessagePack.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Persistence.Memory\Rymote.Synapse.Persistence.Memory.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Persistence.File\Rymote.Synapse.Persistence.File.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Net\Rymote.Synapse.Net.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Cluster\Rymote.Synapse.Cluster.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Cluster.Static\Rymote.Synapse.Cluster.Static.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Cluster.Redis\Rymote.Synapse.Cluster.Redis.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Cluster.Kubernetes\Rymote.Synapse.Cluster.Kubernetes.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Cluster.Gossip\Rymote.Synapse.Cluster.Gossip.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.AspNetCore\Rymote.Synapse.AspNetCore.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,5 +32,6 @@
     <PackageReference Include="NSubstitute" Version="5.1.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
   </ItemGroup>
 </Project>

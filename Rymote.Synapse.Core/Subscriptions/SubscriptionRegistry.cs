@@ -7,15 +7,25 @@ public sealed class SubscriptionRegistry
 {
     private readonly ConcurrentDictionary<Type, ImmutableArray<SubscriptionEntry>> _entriesByType = new();
 
+    public event EventHandler<SubscriptionChangeEventArgs>? SubscriptionChanged;
+
     public void Register(Type payloadType, SubscriptionEntry entry)
     {
         ArgumentNullException.ThrowIfNull(payloadType);
         ArgumentNullException.ThrowIfNull(entry);
 
+        bool wasEmpty = !_entriesByType.TryGetValue(payloadType, out ImmutableArray<SubscriptionEntry> existing)
+            || existing.IsEmpty;
+
         _entriesByType.AddOrUpdate(
             payloadType,
             _ => ImmutableArray.Create(entry),
-            (_, existing) => existing.Add(entry));
+            (_, currentEntries) => currentEntries.Add(entry));
+
+        if (wasEmpty)
+        {
+            SubscriptionChanged?.Invoke(this, new SubscriptionChangeEventArgs(payloadType, added: true));
+        }
     }
 
     public bool Remove(Type payloadType, SubscriptionEntry entry)
@@ -33,6 +43,10 @@ public sealed class SubscriptionRegistry
 
             if (_entriesByType.TryUpdate(payloadType, next, current))
             {
+                if (next.IsEmpty)
+                {
+                    SubscriptionChanged?.Invoke(this, new SubscriptionChangeEventArgs(payloadType, added: false));
+                }
                 return true;
             }
         }

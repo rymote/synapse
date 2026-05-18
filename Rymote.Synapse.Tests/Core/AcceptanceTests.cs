@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Threading.Channels;
 using global::Rymote.Synapse.Diagnostics;
+using global::Rymote.Synapse.Persistence.Memory;
 using global::Rymote.Synapse.Serialization.MessagePack;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -137,6 +138,147 @@ public class AcceptanceTests
             collector.Metrics.Add($"{envelope.Payload.Name}={envelope.Payload.Value:F0}");
             collector.MetricReceived.TrySetResult();
             return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task AtLeastOnce_EndToEnd_RetriesThenDeadLetters()
+    {
+        AtLeastOnceCollector collector = new();
+
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddSingleton(NullLoggerFactory.Instance);
+        services.AddSingleton(collector);
+
+        services.AddSynapse(options => options.NodeIdentity = NodeIdentity.NewIdentity())
+            .UseMessagePackSerialization()
+            .UseMemoryPersistence(memory => memory.MaxLogSize = 1_000)
+            .ConfigureMessageType<PaymentCaptured>(typeOptions =>
+                typeOptions.Dispatch = new DispatchPolicy.AtLeastOnce(
+                    MaxAttempts: 3,
+                    Backoff: BackoffPolicy.Constant(TimeSpan.FromMilliseconds(20)),
+                    DeadLetter: new DeadLetterDestination.Channel("payments.dlq")));
+
+        ServiceProvider provider = services.BuildServiceProvider();
+        provider.ActivateSynapse();
+        ISynapseBus bus = provider.GetRequiredService<ISynapseBus>();
+
+        Subscription handler = bus.Subscribe<PaymentCaptured>((envelope, context, cancellationToken) =>
+        {
+            int attemptCount = collector.RecordAttempt(envelope.Payload.PaymentId);
+            if (envelope.Payload.ShouldFail && attemptCount < 4)
+            {
+                throw new InvalidOperationException($"simulated failure for payment {envelope.Payload.PaymentId}");
+            }
+            collector.RecordSuccess(envelope.Payload);
+            return Task.CompletedTask;
+        });
+
+        Subscription dlqObserver = bus.Subscribe<DeadLetterEnvelope<PaymentCaptured>>((envelope, context, cancellationToken) =>
+        {
+            collector.RecordDeadLetter(envelope.Payload);
+            return Task.CompletedTask;
+        });
+
+        Guid happyId = Guid.CreateVersion7();
+        Guid doomedId = Guid.CreateVersion7();
+
+        await bus.PublishAsync(new PaymentCaptured(happyId, ShouldFail: false), cancellationToken: TestContext.Current.CancellationToken);
+        await bus.PublishAsync(new PaymentCaptured(doomedId, ShouldFail: true), cancellationToken: TestContext.Current.CancellationToken);
+
+        await collector.WaitForSuccess(happyId).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await collector.WaitForDeadLetter(doomedId).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        collector.AttemptsFor(happyId).ShouldBe(1);
+        collector.AttemptsFor(doomedId).ShouldBe(3);
+        collector.DeadLettered.ShouldContain(p => p.PaymentId == doomedId);
+
+        await handler.DisposeAsync();
+        await dlqObserver.DisposeAsync();
+    }
+
+    [MessagePack.MessagePackObject(keyAsPropertyName: true)]
+    public sealed record PaymentCaptured(Guid PaymentId, bool ShouldFail);
+
+    public sealed class AtLeastOnceCollector
+    {
+        private readonly object _gate = new();
+        private readonly Dictionary<Guid, int> _attempts = new();
+        private readonly Dictionary<Guid, TaskCompletionSource> _successWaiters = new();
+        private readonly Dictionary<Guid, TaskCompletionSource> _deadLetterWaiters = new();
+
+        public List<PaymentCaptured> Succeeded { get; } = new();
+        public List<PaymentCaptured> DeadLettered { get; } = new();
+
+        public int RecordAttempt(Guid id)
+        {
+            lock (_gate)
+            {
+                _attempts.TryGetValue(id, out int existing);
+                _attempts[id] = existing + 1;
+                return existing + 1;
+            }
+        }
+
+        public void RecordSuccess(PaymentCaptured payment)
+        {
+            lock (_gate)
+            {
+                Succeeded.Add(payment);
+                if (_successWaiters.TryGetValue(payment.PaymentId, out TaskCompletionSource? tcs))
+                {
+                    tcs.TrySetResult();
+                }
+            }
+        }
+
+        public void RecordDeadLetter(DeadLetterEnvelope<PaymentCaptured> envelope)
+        {
+            lock (_gate)
+            {
+                DeadLettered.Add(envelope.Original.Payload);
+                if (_deadLetterWaiters.TryGetValue(envelope.Original.Payload.PaymentId, out TaskCompletionSource? tcs))
+                {
+                    tcs.TrySetResult();
+                }
+            }
+        }
+
+        public int AttemptsFor(Guid id)
+        {
+            lock (_gate)
+            {
+                return _attempts.TryGetValue(id, out int count) ? count : 0;
+            }
+        }
+
+        public Task WaitForSuccess(Guid id)
+        {
+            lock (_gate)
+            {
+                if (Succeeded.Any(p => p.PaymentId == id)) return Task.CompletedTask;
+                if (!_successWaiters.TryGetValue(id, out TaskCompletionSource? tcs))
+                {
+                    tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _successWaiters[id] = tcs;
+                }
+                return tcs.Task;
+            }
+        }
+
+        public Task WaitForDeadLetter(Guid id)
+        {
+            lock (_gate)
+            {
+                if (DeadLettered.Any(p => p.PaymentId == id)) return Task.CompletedTask;
+                if (!_deadLetterWaiters.TryGetValue(id, out TaskCompletionSource? tcs))
+                {
+                    tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _deadLetterWaiters[id] = tcs;
+                }
+                return tcs.Task;
+            }
         }
     }
 }

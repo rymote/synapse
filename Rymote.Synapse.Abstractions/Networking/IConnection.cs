@@ -4,10 +4,9 @@ public interface IConnection : IAsyncDisposable
 {
     NodeIdentity RemoteIdentity { get; }
 
-    Task SendAsync(
-        ReadOnlyMemory<byte> frame,
-        FrameKind kind,
-        CancellationToken cancellationToken);
+    Task<IStream> OpenStreamAsync(CancellationToken cancellationToken);
 
-    IAsyncEnumerable<Frame> ReceiveAsync(CancellationToken cancellationToken);
+    IAsyncEnumerable<IStream> AcceptStreamsAsync(CancellationToken cancellationToken);
+
+    Task WaitForClosedAsync(CancellationToken cancellationToken);
 }

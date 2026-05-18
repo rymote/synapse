@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Rymote.Synapse.Persistence.File</PackageId>
+    <Description>Disk-backed IMessageLog for Rymote.Synapse: segment-based append-only log with group-commit fsync and ack-driven compaction.</Description>
+    <RootNamespace>Rymote.Synapse.Persistence.File</RootNamespace>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rymote.Synapse.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rymote.Synapse.Abstractions\Rymote.Synapse.Abstractions.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Core\Rymote.Synapse.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MessagePack" Version="2.5.187" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+    <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

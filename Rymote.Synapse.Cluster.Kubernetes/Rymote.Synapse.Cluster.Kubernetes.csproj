@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Rymote.Synapse.Cluster.Kubernetes</PackageId>
+    <Description>Kubernetes Endpoints-watching IMembershipProvider for Rymote.Synapse.Cluster: pod-aware peer discovery via headless Service.</Description>
+    <RootNamespace>Rymote.Synapse.Cluster.Kubernetes</RootNamespace>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <NoWarn>$(NoWarn);CA1716;NU1902</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rymote.Synapse.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rymote.Synapse.Abstractions\Rymote.Synapse.Abstractions.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Cluster\Rymote.Synapse.Cluster.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="KubernetesClient" Version="15.0.1">
+      <NuGetAuditSuppress>https://github.com/advisories/GHSA-w7r3-mgwf-4mqq</NuGetAuditSuppress>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

@@ -8,6 +8,7 @@ TestResults/
 artifacts/
 *.nupkg
 *.snupkg
+build.log
 
 # Local agent / IDE configuration
 .claude/

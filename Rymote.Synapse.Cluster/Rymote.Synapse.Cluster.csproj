@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Rymote.Synapse.Cluster</PackageId>
+    <Description>Cross-node clustering for Rymote.Synapse: full-mesh peer connections, reconnect, subscription propagation, routing, AtLeastOnce across peers.</Description>
+    <RootNamespace>Rymote.Synapse.Cluster</RootNamespace>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rymote.Synapse.Tests" />
+    <InternalsVisibleTo Include="Rymote.Synapse.Cluster.Static" />
+    <InternalsVisibleTo Include="Rymote.Synapse.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rymote.Synapse.Abstractions\Rymote.Synapse.Abstractions.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Core\Rymote.Synapse.Core.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Diagnostics\Rymote.Synapse.Diagnostics.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Net\Rymote.Synapse.Net.csproj" />
+    <ProjectReference Include="..\Rymote.Synapse.Persistence.Memory\Rymote.Synapse.Persistence.Memory.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MessagePack" Version="2.5.187" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

@@ -3,6 +3,7 @@ namespace Rymote.Synapse;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
+using Rymote.Synapse.Cluster;
 using Rymote.Synapse.Diagnostics;
 using Rymote.Synapse.Dispatch;
 using Rymote.Synapse.Internal;
@@ -15,6 +16,8 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
     private readonly ITypeRegistry _typeRegistry;
     private readonly SubscriptionRegistry _subscriptionRegistry;
     private readonly DispatcherFactory _dispatcherFactory;
+    private readonly DeadLetterSink _deadLetterSink;
+    private readonly IClusterRouter _clusterRouter;
     private readonly ILogger<SynapseBus> _logger;
     private int _disposed;
 
@@ -23,6 +26,8 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
         ITypeRegistry typeRegistry,
         SubscriptionRegistry subscriptionRegistry,
         DispatcherFactory dispatcherFactory,
+        DeadLetterRouter deadLetterRouter,
+        IClusterRouter clusterRouter,
         ILogger<SynapseBus> logger)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -31,6 +36,9 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
             ?? throw new ArgumentNullException(nameof(subscriptionRegistry));
         _dispatcherFactory = dispatcherFactory
             ?? throw new ArgumentNullException(nameof(dispatcherFactory));
+        ArgumentNullException.ThrowIfNull(deadLetterRouter);
+        _deadLetterSink = deadLetterRouter.RouteAsync;
+        _clusterRouter = clusterRouter ?? throw new ArgumentNullException(nameof(clusterRouter));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -46,6 +54,7 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
         using Activity? activity = SynapseDiagnostics.ActivitySource.StartActivity(
             SynapseActivityNames.Publish);
         activity?.SetTag(SynapseActivityNames.TagType, typeName);
+        activity?.SetTag(SynapseInstrumentationConstants.TypeNameTag, typeName);
 
         Envelope<TPayload> envelope = EnvelopeFactory.Create(payload, options);
         activity?.SetTag(SynapseActivityNames.TagMessageId, envelope.MessageId);
@@ -56,15 +65,14 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
 
         long startTimestamp = Stopwatch.GetTimestamp();
         SynapseDiagnostics.PublishCount.Add(1);
+        SynapseInstrumentation.PublishCount.Add(
+            1,
+            new KeyValuePair<string, object?>(SynapseInstrumentationConstants.TypeNameTag, typeName));
 
         try
         {
             ImmutableArray<SubscriptionEntry> entries =
                 _subscriptionRegistry.GetEntries(typeof(TPayload));
-            if (entries.IsDefaultOrEmpty)
-            {
-                return;
-            }
 
             PublishContext context = new()
             {
@@ -97,6 +105,16 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
                 }
             }
 
+            try
+            {
+                await _clusterRouter.RouteAsync(typeName, envelope, context, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                errors ??= [];
+                errors.Add(exception);
+            }
+
             if (errors is { Count: > 0 })
             {
                 throw new AggregateException(errors);
@@ -104,8 +122,11 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
         }
         finally
         {
-            SynapseDiagnostics.PublishLatency.Record(
-                Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
+            double elapsedMilliseconds = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
+            SynapseDiagnostics.PublishLatency.Record(elapsedMilliseconds);
+            SynapseInstrumentation.PublishDurationMilliseconds.Record(
+                elapsedMilliseconds,
+                new KeyValuePair<string, object?>(SynapseInstrumentationConstants.TypeNameTag, typeName));
         }
     }
 
@@ -125,10 +146,11 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
 
         ISubscriptionDispatcher dispatcher = _dispatcherFactory.Create(
             identifier,
+            payloadType: typeof(TPayload),
             policy: typeOptions.Dispatch,
             handler: boxedHandler,
             subscriptionFailurePolicy: typeOptions.FailurePolicy,
-            deadLetterSink: null);
+            deadLetterSink: _deadLetterSink);
 
         SubscriptionEntry entry = new()
         {
@@ -154,6 +176,54 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
         }
 
         return subscription;
+    }
+
+    internal async Task DispatchInboundAsync<TPayload>(
+        Envelope<TPayload> envelope,
+        NodeIdentity sourceNode,
+        CancellationToken cancellationToken)
+    {
+        if (Volatile.Read(ref _disposed) == 1)
+        {
+            return;
+        }
+
+        string typeName = _typeRegistry.GetTypeName(typeof(TPayload));
+
+        ImmutableArray<SubscriptionEntry> entries =
+            _subscriptionRegistry.GetEntries(typeof(TPayload));
+        if (entries.IsDefaultOrEmpty)
+        {
+            return;
+        }
+
+        PublishContext context = new()
+        {
+            TypeName = typeName,
+            MessageId = envelope.MessageId,
+            Attempt = 1,
+            Headers = envelope.Headers,
+            SourceNode = sourceNode
+        };
+
+        foreach (SubscriptionEntry entry in entries)
+        {
+            try
+            {
+                await entry.Dispatcher.DispatchAsync(envelope, context, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                if (entry.Policy is DispatchPolicy.Synchronous)
+                {
+                    throw;
+                }
+                else
+                {
+                    LogInboundDispatchUnexpectedThrow(_logger, exception, entry.Identifier, sourceNode);
+                }
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -194,4 +264,13 @@ public sealed partial class SynapseBus : ISynapseBus, IAsyncDisposable
         ILogger logger,
         Exception exception,
         SubscriptionId subscriptionId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Inbound dispatch unexpectedly threw for subscription {SubscriptionId} from peer {SourceNode}.")]
+    private static partial void LogInboundDispatchUnexpectedThrow(
+        ILogger logger,
+        Exception exception,
+        SubscriptionId subscriptionId,
+        NodeIdentity sourceNode);
 }
